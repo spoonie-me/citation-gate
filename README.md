@@ -1,0 +1,67 @@
+# Citation Gate
+
+Is that the paper the reference says it is? A local model reads a health document. Plain code checks that every DOI and PMID in it belongs to the title written next to it.
+
+A real identifier with an invented title opens a real page, so clicking the link does not catch it.
+
+## Install on a Dell GB10 (Linux)
+
+> Status: the code and its tests run. The Portable Computer steps below follow Perplexity's help pages and have NOT been run yet.
+
+1. Install Portable Computer:
+
+```bash
+sudo curl -fsSL https://packages.perplexity.ai/perplexity.gpg -o /usr/share/keyrings/perplexity.gpg
+echo "deb [signed-by=/usr/share/keyrings/perplexity.gpg] https://packages.perplexity.ai/deb stable main" | sudo tee /etc/apt/sources.list.d/perplexity.list
+sudo apt-get update
+sudo apt-get install perplexity
+```
+
+2. Open Perplexity, sign in, then in Settings > Local Inference download PPLX 27B or Qwen 27B. Select it under Local in the model menu.
+3. Get this repo and run the tests. Python 3.10 or newer, no packages to install.
+
+```bash
+git clone https://github.com/spoonie-me/citation-gate.git
+cd citation-gate
+python3 -m unittest discover -s tests
+```
+
+4. Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: `/usr/bin/python3`. Argument: the full path to `server.py`.
+   To use your own folder, set the environment variable `CITATION_GATE_DIR` to its full path.
+5. Add the skill: upload `skill/citation-gate/SKILL.md`.
+
+## Run
+
+Ask: `Check the references in sample-leaflet.md`
+
+The sample is made up. Expected: references 1 and 2 `MATCH`, 3 `MISMATCH` (planted on purpose), 4 `CHECK_BY_HAND` (shortened title). The report is saved in `demo/out/`.
+
+## How it works
+
+- The model only copies titles. Code looks for identifiers itself (plain DOIs, doi.org links, `PMID:`, PubMed links), so a skipped one shows as `NOT_SUBMITTED`.
+- A title must be written in that reference: the identifier's line and the lines above it, back to a blank line or another identifier. This cannot always tell references apart.
+- `MATCH` is given only when the line with the identifier has exactly one quoted passage and it is the whole title. Titles that agree without that are `CHECK_BY_HAND`.
+- Every mention is checked, including repeats.
+- Code compares titles and writes the report.
+- A failed lookup is `COULD_NOT_CHECK`, never "fake".
+
+## What leaves the machine
+
+The tool sends the text it recognised as a DOI or PMID to PubMed (eutils.ncbi.nlm.nih.gov), Crossref and doi.org. Those services see it and your IP address. It does not send titles or other document text. A DOI is cut at spaces, quotes, commas and brackets, but whatever is typed directly onto the end of one is sent with it, so do not check confidential documents. It does not control what Portable Computer itself sends: check its approval prompts.
+
+## Limits
+
+- It does not check that a paper supports the claim.
+- References without a DOI or PMID are not checked. Unusual formats may be missed. In a list after `PMIDs:`, numbers after the first are picked up only if 6 to 9 digits long.
+- It checks the title only, not authors, journal, year or retractions.
+- Many citation styles do not quote titles, so expect many `CHECK_BY_HAND` results on real documents. A title written below its identifier shows `TITLE_NOT_IN_DOCUMENT`.
+- A quoted title that cites something else on the same line can still mislead it.
+- `MISMATCH` can also mean a translated, differently spelled or shortened title. Open the link before accusing anyone.
+- A match is not proof the reference is right. Open the ones that matter.
+- Text and Markdown files only. Up to 40 mentions per file.
+
+Other tools also check identifiers against titles, for example Scholar Sidekick. This one starts from a whole document, with a local model doing the reading.
+
+Local MCP servers run outside Portable Computer's sandbox. This one only reads `.txt` and `.md` files directly inside its folder, and writes only to `out/` there.
+
+Built with AI coding help. Apache 2.0.
