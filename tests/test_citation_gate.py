@@ -98,7 +98,7 @@ class Gate(unittest.TestCase):
     def test_every_mention_is_checked(self):
         text = f"1. \"{REAL}\". doi:10.1136/bmj.n71\n2. \"An invented title about knees\". doi:10.1136/bmj.n71\n"
         verdicts = self.run_doc(text, [self.cite(REAL), self.cite("An invented title about knees")])
-        self.assertEqual(verdicts, ["MATCH", "MISMATCH"])
+        self.assertEqual(verdicts, ["MATCH", "CHECK_BY_HAND"])  # the real title is elsewhere in the document
 
     def test_dropping_a_not_never_matches(self):
         text = "1. Walking does not improve sleep in older adults. doi:10.1136/bmj.n71\n"
@@ -132,6 +132,33 @@ class Gate(unittest.TestCase):
     def test_signs_change_meaning(self):
         self.assertNotEqual(verify.compare("Outcomes in CD4+ cells", ["Outcomes in CD4- cells"])[0], "MATCH")
         self.assertNotEqual(verify.compare("Adults with BMI < 25", ["Adults with BMI > 25"])[0], "MATCH")
+
+    def test_round1_symbols_and_links(self):
+        ne, minus = chr(0x2260), chr(0x2212)
+        for a, b in [("dose " + ne + " placebo", "dose = placebo"), ("Outcomes in CD4" + minus + " cells", "Outcomes in CD4 cells"),
+                     ("Response in 50% of adults", "Response in 50 of adults")]:
+            self.assertNotEqual(verify.compare(a, [b])[0], "MATCH", a)
+        for text in ["https://doi.org/10.1136/bmj.n71?utm_source=x", "https://x.org/10.1136/bmj.n71#sec1",
+                     "https://x.org/10.1136/bmj.n71.full", "10.1136/bmj.n71<br>", "https://x.org/10.1136/bmj.n71/full"]:
+            self.assertEqual(verify.find_identifiers(text)[0]["identifier"], "10.1136/bmj.n71", text)
+
+    def test_round1_other_quotes_and_whole_reference_copied(self):
+        line = chr(0xAB) + "Fake title here" + chr(0xBB) + f' comment on "{REAL}" doi:10.1136/bmj.n71\n'
+        self.assertEqual(self.run_doc(line, [self.cite(REAL)]), ["CHECK_BY_HAND"])
+        whole = f"Page MJ, Smith A, Jones B, Brown C, White D, Green E, Black F. {REAL}. Some Journal of Things"
+        self.assertEqual(self.run_doc(whole + ". doi:10.1136/bmj.n71\n", [self.cite(whole)]), ["CHECK_BY_HAND"])
+
+    def test_round3_no_false_accusation(self):
+        line = f'1. {REAL}. doi:10.1136/bmj.n71 "free full text"\n'
+        self.assertEqual(self.run_doc(line, [self.cite("free full text")]), ["CHECK_BY_HAND"])
+        two = f'1. "Another paper title here" doi:10.1136/bmj.n72; see also doi:10.1136/bmj.n71\n'
+        verdicts = self.run_doc(two, [self.cite("Another paper title here"), self.cite("Another paper title here", "10.1136/bmj.n72")])
+        self.assertNotIn("MISMATCH", verdicts)
+
+    def test_round3_retracted_record_is_shouted(self):
+        out = verify.verify("10.1136/bmj.n71", REAL, crossref("RETRACTED: " + REAL))
+        self.assertEqual(out["verdict"], "CHECK_BY_HAND")
+        self.assertIn("RETRACTED", out["reason"])
 
     def test_odd_api_answer(self):
         self.assertEqual(verify.verify("10.1136/bmj.n71", REAL, lambda u: {"message": []})["verdict"], "COULD_NOT_CHECK")

@@ -6,6 +6,36 @@ PROTOCOL = "2025-06-18"
 SUPPORTED = {"2024-11-05", "2025-03-26", PROTOCOL}
 
 
+def example(schema):
+    if schema.get("type") == "object":
+        return {k: example(v) for k, v in schema.get("properties", {}).items()}
+    if schema.get("type") == "array":
+        return [example(schema.get("items", {}))]
+    return "..."
+
+
+def check_arguments(tool_name, schema, arguments):
+    """Say what is wrong and show the right shape, including inside lists."""
+    def wrong(value, spec):
+        if spec.get("type") == "object":
+            if not isinstance(value, dict):
+                return "expected an object"
+            missing = [k for k in spec.get("required", []) if k not in value]
+            if missing:
+                return f"missing {missing}"
+            if spec is schema and set(value) - set(spec.get("properties", {})):
+                return f"unknown {sorted(set(value) - set(spec.get('properties', {})))}"
+            return next(filter(None, (wrong(value[k], s) for k, s in spec.get("properties", {}).items() if k in value)), None)
+        if spec.get("type") == "array":
+            if not isinstance(value, list):
+                return "expected a list"
+            return next(filter(None, (wrong(v, spec.get("items", {})) for v in value)), None)
+        return None if isinstance(value, str) else "expected text"
+    problem = wrong(arguments, schema)
+    if problem:
+        raise ValueError(f"{tool_name}: {problem}. Send exactly this shape: {json.dumps(example(schema))}")
+
+
 def handle(msg, name, tools):
     """Return the response dict for one message, or None for notifications."""
     if not isinstance(msg, dict):
@@ -34,7 +64,9 @@ def handle(msg, name, tools):
         if not tool:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}}
         try:
-            out = tool["fn"](**(params.get("arguments") or {}))
+            arguments = params.get("arguments") or {}
+            check_arguments(wanted, tool["schema"], arguments)
+            out = tool["fn"](**arguments)
             return ok({"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, indent=1)}],
                        "isError": False})
         except Exception as exc:  # the model needs to see the reason and retry

@@ -9,7 +9,7 @@ import safe_files
 from mcp_stdio import serve
 from verify import clean_doi, decode, find_identifiers, occurrences, verify, words
 
-ROOT = Path(os.environ.get("CITATION_GATE_DIR") or Path(__file__).parent / "demo")
+ROOT = Path(os.environ.get("CITATION_GATE_DIR") or Path(__file__).parent / "demo").expanduser()
 MAX_CITATIONS = 40
 
 
@@ -60,13 +60,16 @@ def written_in(title, span):
 
 def clearly_marked(title, line):
     """True only if the line has exactly one quoted passage and it is the whole title."""
+    if re.search("[\u00ab\u00bb\u201e\u2039\u203a\u300c\u300d]|(?<!\\w)['\\u2018][^'\\u2019]+['\\u2019](?!\\w)", line):
+        return False  # a second quoting style on the line: code cannot tell which is the title
     quoted = [a or b for a, b in QUOTED_RE.findall(line)]
     return len(quoted) == 1 and words(quoted[0]) == words(title)
 
 
 def cell(value):
     text = html.escape(str(value or ""), quote=False).replace("\n", " ")
-    return re.sub(r"([\\`*_\[\]|!])", r"\\\1", text)
+    text = re.sub(r"(?i)\bwww\.", "www&#8203;.", text.replace("://", ":&#8203;//"))
+    return re.sub(r"([\\`*_\[\]|!~])", r"\\\1", text)
 
 
 def check_document(name, citations):
@@ -74,7 +77,7 @@ def check_document(name, citations):
     text = safe_files.read(ROOT, name)
     spans = reference_spans(text)
     if len(spans) > MAX_CITATIONS:
-        raise ValueError(f"more than {MAX_CITATIONS} identifiers; split the document")
+        raise ValueError(f"more than {MAX_CITATIONS} identifiers. Split the document")
     if not isinstance(citations, list) or not all(isinstance(c, dict) and "identifier" in c for c in citations):
         raise ValueError("citations must be a list of {identifier, claimed_title}")
     claimed = {}
@@ -98,6 +101,13 @@ def check_document(name, citations):
                 row.update(verdict="CHECK_BY_HAND",
                            reason="the titles agree, but the document does not mark this title with quotes on the "
                                   "same line, so code cannot tell where it starts and ends. Read the whole reference")
+        alone_on_line = sum(1 for other in spans if other[1] == line) == 1
+        doubt = (not clearly_marked(row["claimed_title"], own_line) or not alone_on_line
+                 or (row.get("real_title") and written_in(row["real_title"], text)))
+        if row["verdict"] == "MISMATCH" and doubt:
+            row.update(verdict="CHECK_BY_HAND", reason="the copied text differs from the record's title, but this reference "
+                       "is not clear enough to call it wrong (no single quoted title, more than one identifier on the line, "
+                       "or the real title is also written). Read the reference")
         row["line"] = line
         rows.append(row)
     present = {key(s[0]) for s in spans}
@@ -108,14 +118,14 @@ def check_document(name, citations):
     report = [f"# Citation check: {cell(name)}", "",
               "Checks that each DOI or PMID belongs to the title written with it. "
               "It does NOT check that the paper supports the claim. "
-              "References without a DOI or PMID are not checked.", "",
+              "References without a DOI or PMID are not checked. This is not a retraction check.", "",
               f"Mentions found: {len(rows)}. " + ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())), "",
               "| Line | Identifier | Result | Title in document | Real title | Why |",
               "|---|---|---|---|---|---|"]
     report += ["| " + " | ".join(cell(r[k]) if k != "verdict" else r[k] for k in
                                  ("line", "identifier", "verdict", "claimed_title", "real_title", "reason")) + " |"
                for r in rows]
-    path = safe_files.write_output(ROOT, Path(name).stem + "-report.md", "\n".join(report) + "\n")
+    path = safe_files.write_output(ROOT, Path(name).stem + "-" + Path(name).suffix.lstrip(".") + "-report.md", "\n".join(report) + "\n")
     return {"report_saved_to": str(path), "counts": counts, "results": rows,
             "ignored_because_not_in_document": ignored}
 
@@ -138,7 +148,7 @@ TOOLS = {
     "check_document": {
         "fn": check_document,
         "description": "Check each DOI/PMID against the title the document gives for it, and save the report. "
-                       "claimed_title must be copied exactly from the document, never from memory.",
+                       "claimed_title must be copied exactly from the document, never from memory. Always send the complete list.",
         "schema": obj({"name": STRING, "citations": {"type": "array", "items": obj(
             {"identifier": STRING, "claimed_title": STRING}, ["identifier", "claimed_title"])}},
             ["name", "citations"])},

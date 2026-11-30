@@ -8,15 +8,18 @@ TEXT_TYPES = {".txt", ".md"}
 
 
 def listing(root: Path):
-    root = root.resolve()
+    root = root.expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"folder not found: {root}. Check the CITATION_GATE_DIR setting")
     return sorted(p.name for p in root.iterdir()
                   if p.is_file() and p.suffix.lower() in TEXT_TYPES and p.resolve().parent == root)
 
 
 def read(root: Path, name: str) -> str:
     if name not in listing(root):
-        raise ValueError(f"'{name}' is not a .txt or .md file in the demo folder")
-    path = root.resolve() / name
+        raise ValueError(f"'{name}' is not a .txt or .md file in the folder. "
+                         f"Use an exact name from this list, no path: {listing(root)}")
+    path = root.expanduser().resolve() / name
     if path.stat().st_size > MAX_BYTES:
         raise ValueError(f"'{name}' is larger than {MAX_BYTES} bytes")
     try:
@@ -35,5 +38,9 @@ def write_output(root: Path, filename: str, body: str) -> Path:
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         stream.write(body)
     target = out / filename
-    os.replace(temp, target)  # replaces a link itself, never what it points to
+    try:
+        os.replace(temp, target)  # replaces a link itself, never what it points to
+    except OSError:
+        os.unlink(temp)
+        raise
     return target

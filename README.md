@@ -6,7 +6,7 @@ A real identifier with an invented title opens a real page, so clicking the link
 
 ## Install on a Dell GB10 (Linux)
 
-> Status: the code and its tests run. The Portable Computer steps below follow Perplexity's help pages and have NOT been run yet.
+> Status, 30 November 2026: the tests run. On a Dell GB10, a test script (not Portable Computer) drove an earlier or current build with the local model `qwen3-coder-next` from start to finish on the sample files. The Portable Computer steps below follow Perplexity's help pages and have NOT been run yet.
 
 1. Install Portable Computer:
 
@@ -18,7 +18,7 @@ sudo apt-get install perplexity
 ```
 
 2. Open Perplexity, sign in, then in Settings > Local Inference download PPLX 27B or Qwen 27B. Select it under Local in the model menu.
-3. Get this repo and run the tests. Python 3.10 or newer, no packages to install.
+3. Get this repo and run the tests. Tested with Python 3.9, 3.13 and 3.14. No packages to install.
 
 ```bash
 git clone https://github.com/spoonie-me/citation-gate.git
@@ -29,6 +29,14 @@ python3 -m unittest discover -s tests
 4. Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: `/usr/bin/python3`. Argument: the full path to `server.py`.
    To use your own folder, set the environment variable `CITATION_GATE_DIR` to its full path.
 5. Add the skill: upload `skill/citation-gate/SKILL.md`.
+
+## Try it without Portable Computer
+
+```bash
+python3 tools/smoke_test.py
+```
+
+It prints `MATCH`, `MATCH`, `MISMATCH`, `CHECK_BY_HAND`.
 
 ## Run
 
@@ -47,13 +55,15 @@ The sample is made up. Expected: references 1 and 2 `MATCH`, 3 `MISMATCH` (plant
 
 ## What leaves the machine
 
-The tool sends the text it recognised as a DOI or PMID to PubMed (eutils.ncbi.nlm.nih.gov), Crossref and doi.org. Those services see it and your IP address. It does not send titles or other document text. A DOI is cut at spaces, quotes, commas and brackets, but whatever is typed directly onto the end of one is sent with it, so do not check confidential documents. It does not control what Portable Computer itself sends: check its approval prompts.
+The tool sends the text it recognised as a DOI or PMID to PubMed (eutils.ncbi.nlm.nih.gov), Crossref and doi.org. Those services see it and your IP address. It does not send titles or other document text. A DOI is cut at spaces, quotes, commas, square brackets, `?` and `#` (parentheses and `<>` can be part of a DOI), but whatever is typed directly onto the end of one is sent with it, so do not check confidential documents. It does not control what Portable Computer itself sends: check its approval prompts.
 
 ## Limits
 
+- `MATCH` needs the title quoted on the identifier's line. `MISMATCH` also needs one identifier on that line and the real title not written anywhere in the document. Everything else is `CHECK_BY_HAND`.
+- A title broken by a hyphen across two lines may not be recognised, and can then show `MISMATCH`. Open the link first.
 - It does not check that a paper supports the claim.
 - References without a DOI or PMID are not checked. Unusual formats may be missed. In a list after `PMIDs:`, numbers after the first are picked up only if 6 to 9 digits long.
-- It checks the title only, not authors, journal, year or retractions.
+- It checks the title only, not authors, journal or year. It is not a retraction check: it only warns when the record's own title says retracted or withdrawn.
 - Many citation styles do not quote titles, so expect many `CHECK_BY_HAND` results on real documents. A title written below its identifier shows `TITLE_NOT_IN_DOCUMENT`.
 - A quoted title that cites something else on the same line can still mislead it.
 - `MISMATCH` can also mean a translated, differently spelled or shortened title. Open the link before accusing anyone.

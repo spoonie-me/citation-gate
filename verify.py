@@ -3,6 +3,7 @@
 Only the identifier is sent out (to PubMed, Crossref and doi.org). Titles are compared on this machine.
 """
 import html
+import http.client
 import json
 import re
 import time
@@ -38,13 +39,15 @@ def fetch_json(url: str):
         if exc.code == 404:
             return None
         raise LookupFailed(f"HTTP {exc.code}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as exc:
         raise LookupFailed(str(exc)) from exc
 
 
 def clean_doi(raw: str) -> str:
     doi = re.sub(r"^\s*(https?://(dx\.)?doi\.org/|doi\s*:\s*)", "", raw.strip(), flags=re.I)
-    doi = doi.rstrip(".,;:]}>\"'_~")
+    doi = re.split(r"[?#]|<br", doi, maxsplit=1, flags=re.I)[0]  # web address parts, not the DOI
+    doi = doi.rstrip(".,;:]}>\"'_~/")
+    doi = re.sub(r"(\.full(\.pdf)?|/full|/abstract|/pdf)$", "", doi, flags=re.I)
     while doi.endswith(")") and doi.count(")") > doi.count("("):
         doi = doi[:-1].rstrip(".,;:")
     return doi
@@ -80,9 +83,10 @@ def find_identifiers(text: str):
 def words(title: str):
     """Comparable tokens. Signs such as CD4+, CD4-, < and > are kept because they change meaning."""
     text = html.unescape(TAGS_RE.sub("", html.unescape(title)))
-    text = unicodedata.normalize("NFKD", text.casefold())
+    text = unicodedata.normalize("NFKD", text.casefold()).replace("\u2212", "-")
+    text = text.replace("=\u0338", "\u2260")  # NFKD splits the not-equal sign
     text = "".join(c for c in text if not unicodedata.combining(c))
-    return re.findall(r"\d+(?:\.\d+)+|[^\W_]+(?:\+|-(?![^\W_]))?|[<>\u2264\u2265=\u00b1+]|(?<![^\W_])-(?=\d)", text)
+    return re.findall(r"\d+(?:\.\d+)+|[^\W_]+(?:\+|-(?![^\W_]))?|[<>\u2264\u2265\u2260\u2248\u2191\u2193=\u00b1+%]|(?<![^\W_])-(?=\d)", text)
 
 
 def scripts(tokens):
@@ -113,10 +117,12 @@ def compare(claimed: str, candidates):
     if best >= 0.5:
         return "CHECK_BY_HAND", f"titles are close but not the same (word overlap {best:.2f})"
     return "MISMATCH", ("the identifier is real but its record has a different title "
-                        f"(or a translation of it; word overlap {best:.2f})")
+                        f"(or a translation of it, word overlap {best:.2f})")
 
 
 def result(identifier, claimed, verdict, reason, real_title=None, url=None):
+    if real_title and re.match(r"\W*(retracted|withdrawn|retraction)\b", TAGS_RE.sub("", html.unescape(real_title)), re.I):
+        verdict, reason = "CHECK_BY_HAND", "THE RECORD'S TITLE SAYS RETRACTED OR WITHDRAWN. Open it before using it"
     return {"identifier": identifier, "claimed_title": claimed, "verdict": verdict,
             "reason": reason, "real_title": real_title, "url": url}
 
@@ -161,6 +167,6 @@ def verify(identifier: str, claimed_title: str, fetch=fetch_json):
         doi = clean_doi(raw)
         if DOI_RE.fullmatch(doi):
             return verify_doi(raw, doi, claimed_title, fetch)
-    except (LookupFailed, AttributeError, TypeError, KeyError, IndexError) as exc:
+    except (LookupFailed, http.client.HTTPException, OSError, AttributeError, TypeError, KeyError, IndexError) as exc:
         return result(raw, claimed_title, "COULD_NOT_CHECK", f"lookup failed ({exc}). Try again.")
     return result(raw, claimed_title, "NOT_AN_IDENTIFIER", "expected a DOI or a PMID")
