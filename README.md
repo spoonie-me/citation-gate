@@ -30,7 +30,32 @@ python3 -m unittest discover -s tests
    To use your own folder, set the environment variable `CITATION_GATE_DIR` to its full path.
 5. Add the skill: upload `skill/citation-gate/SKILL.md`.
 
+## Install on Windows (Dell Pro Max 16 Plus)
+
+> Status, 1 December 2026: NOT run on Windows yet. A text encoding problem that Windows would cause was reproduced on a Mac and fixed, with a test.
+
+1. In the Perplexity app, sign in, then in Settings > Local Inference download PPLX 27B or Qwen 27B and select it under Local in the model menu.
+2. Install Python 3 from python.org if `py -3 --version` prints no version.
+3. Get this repo (Git, or GitHub's Download ZIP), open PowerShell in its folder and run the tests:
+
+```powershell
+py -3 -m unittest discover -s tests
+```
+
+Tests that need links are skipped if Windows does not allow creating them.
+
+4. Find the full path to Python:
+
+```powershell
+py -3 -c "import sys; print(sys.executable)"
+```
+
+5. Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: the path from step 4. Argument: the full path to `server.py`.
+6. Add the skill: upload `skill/citation-gate/SKILL.md`.
+
 ## Try it without Portable Computer
+
+On Windows use `py -3` in place of `python3`.
 
 ```bash
 python3 tools/smoke_test.py

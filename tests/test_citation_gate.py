@@ -15,6 +15,16 @@ from mcp_stdio import handle  # noqa: E402
 REAL = "The PRISMA 2020 statement: an updated guideline for reporting systematic reviews"
 
 
+def can_link():
+    """Windows only allows links with Developer Mode or admin rights."""
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            (Path(folder) / "link").symlink_to(folder)
+        except OSError:
+            return False
+    return True
+
+
 def crossref(title):
     return lambda url: {"message": {"title": [title]}}
 
@@ -74,7 +84,7 @@ class Gate(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        (self.root / "a.md").write_text(f"1. \"{REAL}\". doi:10.1136/bmj.n71\n2. Other. PMID: 123\n")
+        (self.root / "a.md").write_text(f"1. \"{REAL}\". doi:10.1136/bmj.n71\n2. Other. PMID: 123\n", encoding="utf-8")
         patch = mock.patch.object(server, "ROOT", self.root)
         patch.start()
         self.addCleanup(patch.stop)
@@ -84,7 +94,7 @@ class Gate(unittest.TestCase):
         self.assertEqual([r["verdict"] for r in out["results"]], ["TITLE_NOT_IN_DOCUMENT", "NOT_SUBMITTED"])
 
     def run_doc(self, text, citations, real=REAL):
-        (self.root / "b.md").write_text(text)
+        (self.root / "b.md").write_text(text, encoding="utf-8")
         with mock.patch.object(server, "verify", lambda i, t: verify.verify(i, t, crossref(real))):
             return [r["verdict"] for r in server.check_document("b.md", citations)["results"]]
 
@@ -163,6 +173,7 @@ class Gate(unittest.TestCase):
     def test_odd_api_answer(self):
         self.assertEqual(verify.verify("10.1136/bmj.n71", REAL, lambda u: {"message": []})["verdict"], "COULD_NOT_CHECK")
 
+    @unittest.skipUnless(can_link(), "this system does not allow links")
     def test_linked_output_is_not_followed(self):
         (self.root / "out").symlink_to(tempfile.gettempdir())
         with self.assertRaises(ValueError):
@@ -171,14 +182,20 @@ class Gate(unittest.TestCase):
     def test_report_is_written(self):
         with mock.patch.object(server, "verify", lambda i, t: verify.verify(i, t, crossref(REAL))):
             out = server.check_document("a.md", [{"identifier": "10.1136/bmj.n71", "claimed_title": REAL}])
-        self.assertIn("MATCH", Path(out["report_saved_to"]).read_text())
+        self.assertIn("MATCH", Path(out["report_saved_to"]).read_text(encoding="utf-8"))
 
     def test_cannot_leave_the_folder(self):
         for name in ["../a.md", "/etc/hosts", "out/x.md"]:
             with self.assertRaises(ValueError):
                 safe_files.read(self.root, name)
-        (self.root / "link.md").symlink_to("/etc/hosts")
-        self.assertNotIn("link.md", safe_files.listing(self.root))
+
+    @unittest.skipUnless(can_link(), "this system does not allow links")
+    def test_linked_file_is_not_listed(self):
+        with tempfile.TemporaryDirectory() as elsewhere:
+            target = Path(elsewhere) / "secret.md"
+            target.write_text("x", encoding="utf-8")
+            (self.root / "link.md").symlink_to(target)
+            self.assertNotIn("link.md", safe_files.listing(self.root))
 
 
 class Protocol(unittest.TestCase):

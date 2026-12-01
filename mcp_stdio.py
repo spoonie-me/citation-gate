@@ -75,6 +75,9 @@ def handle(msg, name, tools):
 
 
 def serve(name, tools):
+    # MCP messages are UTF-8. Windows would otherwise read them in its own code page and garble the text.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     for line in sys.stdin:
         line = line.strip()
         if not line:
