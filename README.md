@@ -1,12 +1,43 @@
 # Citation Gate
 
-Is that the paper the reference says it is? A local model reads a health document. Plain code checks that every DOI and PMID in it belongs to the title written next to it.
+Is that the paper the reference says it is? A local model reads a health document. Code checks that every DOI and PMID in it belongs to the title written next to it.
 
 A real identifier with an invented title opens a real page, so clicking the link does not catch it.
 
+## Install on Windows (Dell Pro Max 16 Plus)
+
+> Status, 2 December 2026: on a Dell Pro Max 16 Plus (Windows) the tests pass. In a new Local chat with PPLX 27B, Portable Computer ran the sample check and gave MATCH, MATCH, MISMATCH (planted on purpose) and CHECK_BY_HAND. In earlier runs the model sometimes searched the web or changed a result, so the prompt below tells it to use only the tool.
+
+1. In the Perplexity app, sign in, then in Settings > Local Inference download PPLX 27B. When the card shows Ready, pick PPLX 27B under Local in the model menu. Local tools are used only in Local mode.
+2. Install Python 3 from python.org, or with `winget install -e --id Python.Python.3.13`. Open a new PowerShell window afterwards.
+3. Get this repo (Git, or GitHub's Download ZIP), open PowerShell in its folder and run the tests:
+
+```powershell
+python -m unittest discover -s tests
+```
+
+Tests that need links are skipped if Windows does not allow creating them.
+
+4. Find the full path to Python (the app needs a full path, it does not search PATH):
+
+```powershell
+python -c "import sys; print(sys.executable)"
+```
+
+5. Menu > Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: the path from step 4. Argument: the full path to `server.py`. Press Test, then Add.
+6. Skills: Perplexity's help pages do not describe adding a `SKILL.md`. If your app has a Skills page, upload `skill/citation-gate/SKILL.md`. Without it, check that the model gives the tool's verdicts unchanged.
+
+If a PubMed lookup shows `COULD_NOT_CHECK` with a certificate error on Windows:
+
+1. Run `curl.exe -sI https://eutils.ncbi.nlm.nih.gov` once.
+2. Stop the old server process. `tasklist /v /fi "imagename eq python.exe"` shows its id, then `Stop-Process -Id <id>`.
+3. Ask again. Portable Computer starts a new server.
+
+This is what fixed it on the author's laptop. Certificate checking is never switched off.
+
 ## Install on a Dell GB10 (Linux)
 
-> Status, 2 December 2026: not tested with Portable Computer on a Dell GB10. On the author's GB10 (Ubuntu 26.04.1) the app said on-device models were unavailable because GPU memory capacity could not be determined, so no local model could run there. The steps below follow Perplexity's help pages. The Windows steps further down were run.
+> Status, 2 December 2026: not tested on the GB10. On the author's GB10 (Ubuntu 26.04.1) the app said on-device models were unavailable because GPU memory capacity could not be determined, so no local model ran there. The steps below follow Perplexity's help pages.
 
 1. Install Portable Computer:
 
@@ -30,34 +61,9 @@ python3 -m unittest discover -s tests
    To use your own folder, set the environment variable `CITATION_GATE_DIR` to its full path.
 5. Skill: upload `skill/citation-gate/SKILL.md` if your app has a Skills page (Perplexity's help pages do not describe one).
 
-## Install on Windows (Dell Pro Max 16 Plus)
-
-> Status, 2 December 2026: on a Dell Pro Max 16 Plus (Windows) the tests pass, and in a new Local chat with PPLX 27B in Portable Computer the sample check gave MATCH, MATCH, MISMATCH (planted on purpose) and CHECK_BY_HAND. The model sometimes went beyond the tool (for example by searching the web) when the prompt did not tell it not to, so the prompt below says to use only the tool and report its results unchanged.
-
-1. In the Perplexity app, sign in, then in Settings > Local Inference download PPLX 27B. When the card shows Ready, pick PPLX 27B under Local in the model menu. Local tools are used only in Local mode.
-2. Install Python 3 from python.org, or with `winget install -e --id Python.Python.3.13`. Open a new PowerShell window afterwards.
-3. Get this repo (Git, or GitHub's Download ZIP), open PowerShell in its folder and run the tests:
-
-```powershell
-python -m unittest discover -s tests
-```
-
-Tests that need links are skipped if Windows does not allow creating them.
-
-4. Find the full path to Python (the app needs a full path, it does not search PATH):
-
-```powershell
-python -c "import sys; print(sys.executable)"
-```
-
-5. Menu > Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: the path from step 4. Argument: the full path to `server.py`. Press Test, then Add.
-6. Skills: Perplexity's help pages do not describe adding a `SKILL.md`. If your app has a Skills page, upload `skill/citation-gate/SKILL.md`. Without it, check that the model gives the tool's verdicts unchanged.
-
-If a PubMed lookup shows `COULD_NOT_CHECK` with a certificate error on a fresh Windows PC, run `curl.exe -sI https://eutils.ncbi.nlm.nih.gov` once, then stop the old server process (`Stop-Process -Id <its id>`, see `tasklist /v /fi "imagename eq python.exe"`) so Portable Computer starts a new one, and try again. Windows can fetch a missing root certificate for its own tools, and Python then trusts it. Certificate checking is never switched off.
-
 ## Try it without Portable Computer
 
-On Windows use `py -3` in place of `python3`.
+On Windows use `python` in place of `python3`. The smoke test looks identifiers up online, so it needs internet.
 
 ```bash
 python3 tools/smoke_test.py
@@ -82,11 +88,11 @@ The sample is made up. Expected: references 1 and 2 `MATCH`, 3 `MISMATCH` (plant
 
 ## What leaves the machine
 
-The tool sends the text it recognised as a DOI or PMID to PubMed (eutils.ncbi.nlm.nih.gov), Crossref and doi.org. Those services see it and your IP address. It does not send titles or other document text. A DOI is cut at spaces, quotes, commas, square brackets, `?` and `#` (parentheses and `<>` can be part of a DOI), but whatever is typed directly onto the end of one is sent with it, so do not check confidential documents. It does not control what Portable Computer itself sends: check its approval prompts.
+The tool sends the text it recognised as a DOI or PMID to PubMed (eutils.ncbi.nlm.nih.gov), Crossref and doi.org. Those services see it and your IP address. It does not send titles or other document text. A DOI is cut at spaces, quotes, commas, square brackets, `?` and `#`. Parentheses and `<>` can be part of a DOI. Text typed directly onto the end of a DOI is sent with it, so do not check confidential documents. It does not control what Portable Computer itself sends: check its approval prompts.
 
 ## Limits
 
-- `MATCH` needs the title quoted on the identifier's line. `MISMATCH` also needs one identifier on that line and the real title not written anywhere in the document. Everything else is `CHECK_BY_HAND`.
+- `MATCH` needs the title quoted on the identifier's line. `MISMATCH` also needs one identifier on that line and the real title not written anywhere in the document. Other outcomes are `CHECK_BY_HAND`, `NOT_FOUND` or `COULD_NOT_CHECK`.
 - A title broken by a hyphen across two lines may not be recognised, and can then show `MISMATCH`. Open the link first.
 - It does not check that a paper supports the claim.
 - References without a DOI or PMID are not checked. Unusual formats may be missed. In a list after `PMIDs:`, numbers after the first are picked up only if 6 to 9 digits long.
@@ -95,7 +101,7 @@ The tool sends the text it recognised as a DOI or PMID to PubMed (eutils.ncbi.nl
 - A quoted title that cites something else on the same line can still mislead it.
 - `MISMATCH` can also mean a translated, differently spelled or shortened title. Open the link before accusing anyone.
 - A match is not proof the reference is right. Open the ones that matter.
-- Text and Markdown files only. Up to 40 mentions per file.
+- Text and Markdown files only, up to 200 KB. Up to 40 mentions per file.
 
 Other tools also check identifiers against titles, for example Scholar Sidekick. This one starts from a whole document, with a local model doing the reading.
 
