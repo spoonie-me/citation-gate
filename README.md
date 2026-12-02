@@ -6,7 +6,7 @@ A real identifier with an invented title opens a real page, so clicking the link
 
 ## Install on a Dell GB10 (Linux)
 
-> Status, 30 November 2026: the tests run. On a Dell GB10, a test script (not Portable Computer) drove an earlier or current build with the local model `qwen3-coder-next` from start to finish on the sample files. The Portable Computer steps below follow Perplexity's help pages and have NOT been run yet.
+> Status, 2 December 2026: not tested with Portable Computer on a Dell GB10. On the author's GB10 (Ubuntu 26.04.1) the app said on-device models were unavailable because GPU memory capacity could not be determined, so no local model could run there. The steps below follow Perplexity's help pages. The Windows steps further down were run.
 
 1. Install Portable Computer:
 
@@ -28,30 +28,32 @@ python3 -m unittest discover -s tests
 
 4. Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: `/usr/bin/python3`. Argument: the full path to `server.py`.
    To use your own folder, set the environment variable `CITATION_GATE_DIR` to its full path.
-5. Add the skill: upload `skill/citation-gate/SKILL.md`.
+5. Skill: upload `skill/citation-gate/SKILL.md` if your app has a Skills page (Perplexity's help pages do not describe one).
 
 ## Install on Windows (Dell Pro Max 16 Plus)
 
-> Status, 1 December 2026: NOT run on Windows yet. A text encoding problem that Windows would cause was reproduced on a Mac and fixed, with a test.
+> Status, 2 December 2026: on a Dell Pro Max 16 Plus (Windows) the tests pass, and in a new Local chat with PPLX 27B in Portable Computer the sample check gave MATCH, MATCH, MISMATCH (planted on purpose) and CHECK_BY_HAND. The model sometimes went beyond the tool (for example by searching the web) when the prompt did not tell it not to, so the prompt below says to use only the tool and report its results unchanged.
 
-1. In the Perplexity app, sign in, then in Settings > Local Inference download PPLX 27B or Qwen 27B and select it under Local in the model menu.
-2. Install Python 3 from python.org if `py -3 --version` prints no version.
+1. In the Perplexity app, sign in, then in Settings > Local Inference download PPLX 27B. When the card shows Ready, pick PPLX 27B under Local in the model menu. Local tools are used only in Local mode.
+2. Install Python 3 from python.org, or with `winget install -e --id Python.Python.3.13`. Open a new PowerShell window afterwards.
 3. Get this repo (Git, or GitHub's Download ZIP), open PowerShell in its folder and run the tests:
 
 ```powershell
-py -3 -m unittest discover -s tests
+python -m unittest discover -s tests
 ```
 
 Tests that need links are skipped if Windows does not allow creating them.
 
-4. Find the full path to Python:
+4. Find the full path to Python (the app needs a full path, it does not search PATH):
 
 ```powershell
-py -3 -c "import sys; print(sys.executable)"
+python -c "import sys; print(sys.executable)"
 ```
 
-5. Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: the path from step 4. Argument: the full path to `server.py`.
-6. Add the skill: upload `skill/citation-gate/SKILL.md`.
+5. Menu > Settings > MCP servers > Add server > Local (stdio). Name: `citation-gate`. Command: the path from step 4. Argument: the full path to `server.py`. Press Test, then Add.
+6. Skills: Perplexity's help pages do not describe adding a `SKILL.md`. If your app has a Skills page, upload `skill/citation-gate/SKILL.md`. Without it, check that the model gives the tool's verdicts unchanged.
+
+If a PubMed lookup shows `COULD_NOT_CHECK` with a certificate error on a fresh Windows PC, run `curl.exe -sI https://eutils.ncbi.nlm.nih.gov` once, then stop the old server process (`Stop-Process -Id <its id>`, see `tasklist /v /fi "imagename eq python.exe"`) so Portable Computer starts a new one, and try again. Windows can fetch a missing root certificate for its own tools, and Python then trusts it. Certificate checking is never switched off.
 
 ## Try it without Portable Computer
 
@@ -65,7 +67,7 @@ It prints `MATCH`, `MATCH`, `MISMATCH`, `CHECK_BY_HAND`.
 
 ## Run
 
-Ask: `Check the references in sample-leaflet.md`
+Ask: `Use only the Citation Gate tools to check the references in sample-leaflet.md. Report each result exactly as the tool returns it. Do not search the web and do not change or upgrade any result.`
 
 The sample is made up. Expected: references 1 and 2 `MATCH`, 3 `MISMATCH` (planted on purpose), 4 `CHECK_BY_HAND` (shortened title). The report is saved in `demo/out/`.
 
